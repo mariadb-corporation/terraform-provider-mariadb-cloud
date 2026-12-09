@@ -1,4 +1,6 @@
 .*
+# CVE/SAST scanning config must be tracked (the .* rule above ignores dot-directories)
+!.scan/
 *.dll
 *.exe
 .DS_Store
