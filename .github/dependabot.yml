@@ -6,7 +6,21 @@ updates:
     directory: "/"
     schedule:
       interval: "daily"
+    groups:
+      actions-minor-patch:
+        update-types: ["minor", "patch"]
+        patterns: ["*"]
+      actions-major:
+        update-types: ["major"]
+        patterns: ["*"]
   - package-ecosystem: "gomod"
     directory: "/"
     schedule:
       interval: "daily"
+    groups:
+      gomod-minor-patch:
+        update-types: ["minor", "patch"]
+        patterns: ["*"]
+      gomod-major:
+        update-types: ["major"]
+        patterns: ["*"]
