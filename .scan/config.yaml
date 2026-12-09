@@ -1,0 +1,85 @@
+# .scan/config.yaml -- CVE scanning config for mariadb-corporation/terraform-provider-mariadb-cloud
+#
+# SINGLE source of CVE-scanning config for THIS repo. Read by BOTH the onboarding
+# seed job (mariadb-cloud-scans/onboard-seed-job) AND Pipelines A (code-scans) and
+# B (image-scans). See cloud-devops-jenkins docs/cve-scanning/{HANDOFF,ARCHITECTURE}.md.
+#
+# ASCII ONLY (agents run POSIX/US-ASCII; UTF-8 throws MalformedInputException).
+# Use '->' never unicode arrows.
+
+# --- identity -------------------------------------------------------------------
+# The ticket (GG-50809) calls this terraform-provider-skysql; the repo is now
+# mariadb-corporation/terraform-provider-mariadb-cloud (the Go module path and the
+# provider name inside the code are still skysqlinc/terraform-provider-skysql).
+project: mariadb-cloud-scans                  # platform/project root folder (Jenkins)
+slug:    terraform-provider-mariadb-cloud     # repo slug (subfolder + multibranch children)
+engagement_prefix: mariadb:skysql             # legacy-compatible DT/DD engagement prefix
+
+# --- branches -------------------------------------------------------------------
+branches:
+  cve_fix_pattern: '^fix/CVEMDBC-.*$'   # Pipeline A PR gate (matched on CHANGE_BRANCH)
+  integration:     main                 # integration branch: nightly scan + baseline
+  nightly:         'H 2 * * *'          # cron for the integration-branch nightly A run
+
+# --- scan modes (per-stage on/off) ----------------------------------------------
+# SAST ONLY, no Pipeline B: the provider is a Go binary released through GitHub releases
+# (goreleaser) and the Terraform registry. There is no Dockerfile and no container image,
+# so the CVE control point is SAST plus Dependabot (already enabled: gomod + github-actions).
+scans:
+  sca_source:          false    # Pipeline A source SCA (040) -- STILL A STUB (ticket 09)
+  sast:                true     # Pipeline A SAST (060/080/090) -- enables the sast: tools below
+  trigger_image_build: false
+  discover:            false    # no images -> no drift scan
+  sca_image:           false
+
+# --- SAST tools (Pipeline A) ----------------------------------------------------
+# Go repo, ONE module at the repo root (go 1.23.0, 54 .go files under main.go + internal/),
+# all dependencies public, so there is no go.private block and gosec / govulncheck both
+# run from the root. The only Go outside internal/ is main.go and tools/tools.go (a build
+# tag import file). docs/, examples/ (Terraform HCL) and templates/ hold no Go to scan.
+# *_test.go is skipped by gosec by default. govulncheck cannot exclude (it walks the call
+# graph, not the tree). semgrep p/ci covers the two GitHub workflows (release.yml signs
+# with a GPG key from secrets, test.yml runs the acceptance tests).
+sast:
+  - id: gosec
+    tool: gosec                 # code-level CWE findings; DefectDojo "Gosec Scanner"
+    paths: [.]
+    exclude: [tools]
+    scan: true
+    submit: true
+    fail_on_findings: false
+  - id: govulncheck
+    tool: govulncheck           # reachable dependency vulns; DefectDojo "Govulncheck Scanner"
+    paths: [.]
+    scan: true
+    submit: true
+    fail_on_findings: false
+  - id: semgrep-ci
+    tool: semgrep               # GitHub Actions workflows
+    stack: ci
+    config: p/ci
+    paths: [.github]
+    scan: true
+    submit: true
+    fail_on_findings: false
+
+# --- images (none: SAST only) ---------------------------------------------------
+# No container image is scanned for this repo (scans.sca_image: false). The block is kept
+# only because the pipelines read images.* in Setup and fail with a NullPointerException
+# when it is absent or empty. Do not add entries unless sca_image is turned on.
+images:
+  predefined: []
+  first_party: []
+  pull: latest
+  latest_tag: latest
+
+# --- submission targets ---------------------------------------------------------
+submit:
+  defectdojo:
+    product_id: 9                 # "MariaDB Cloud images"
+  jira:
+    enabled:         true
+    project_key:     CVEMDBC
+    epic_issue_type: Epic
+    push_all_issues: true
+    instance_id:     2
